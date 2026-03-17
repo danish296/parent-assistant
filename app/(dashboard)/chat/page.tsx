@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useRef, useEffect } from "react"
+import { useState, useRef, useEffect, useCallback } from "react"
 import { useAuth } from "@/contexts/auth-context"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
@@ -15,6 +15,7 @@ import {
   Bell,
   AlertTriangle,
   ArrowUp,
+  Trash2,
 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -22,6 +23,53 @@ interface Message {
   role: "user" | "assistant"
   content: string
   timestamp: Date
+}
+
+interface StoredMessage {
+  role: "user" | "assistant"
+  content: string
+  timestamp: string
+}
+
+const CHAT_STORAGE_KEY = "eduparent_chat_history"
+
+function saveChatHistory(messages: Message[], studentId: number) {
+  try {
+    const key = `${CHAT_STORAGE_KEY}_${studentId}`
+    const stored: StoredMessage[] = messages.map(m => ({
+      role: m.role,
+      content: m.content,
+      timestamp: m.timestamp.toISOString(),
+    }))
+    localStorage.setItem(key, JSON.stringify(stored))
+  } catch {
+    // localStorage might be full or unavailable
+  }
+}
+
+function loadChatHistory(studentId: number): Message[] {
+  try {
+    const key = `${CHAT_STORAGE_KEY}_${studentId}`
+    const stored = localStorage.getItem(key)
+    if (!stored) return []
+    const parsed: StoredMessage[] = JSON.parse(stored)
+    return parsed.map(m => ({
+      role: m.role,
+      content: m.content,
+      timestamp: new Date(m.timestamp),
+    }))
+  } catch {
+    return []
+  }
+}
+
+function clearChatHistory(studentId: number) {
+  try {
+    const key = `${CHAT_STORAGE_KEY}_${studentId}`
+    localStorage.removeItem(key)
+  } catch {
+    // ignore
+  }
 }
 
 const suggestedQuestions = [
@@ -38,8 +86,35 @@ export default function ChatPage() {
   const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState("")
   const [isLoading, setIsLoading] = useState(false)
+  const [historyLoaded, setHistoryLoaded] = useState(false)
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+
+  // Load chat history from localStorage on mount
+  useEffect(() => {
+    if (session?.studentId && !historyLoaded) {
+      const saved = loadChatHistory(session.studentId)
+      if (saved.length > 0) {
+        setMessages(saved)
+      }
+      setHistoryLoaded(true)
+    }
+  }, [session?.studentId, historyLoaded])
+
+  // Save chat history to localStorage whenever messages change
+  useEffect(() => {
+    if (session?.studentId && historyLoaded && messages.length > 0) {
+      saveChatHistory(messages, session.studentId)
+    }
+  }, [messages, session?.studentId, historyLoaded])
+
+  const handleClearChat = useCallback(() => {
+    if (session?.studentId) {
+      clearChatHistory(session.studentId)
+    }
+    setMessages([])
+    toast.success("Chat history cleared")
+  }, [session?.studentId])
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" })
@@ -80,12 +155,12 @@ export default function ChatPage() {
             role: m.role,
             content: m.content,
           })),
+          stream: true,
         }),
       })
 
-      const data = await res.json()
-
       if (!res.ok) {
+        const data = await res.json()
         toast.error(data.error || "Failed to get response")
         setMessages((prev) => [
           ...prev,
@@ -98,14 +173,67 @@ export default function ChatPage() {
         return
       }
 
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: "assistant",
-          content: data.message,
-          timestamp: new Date(),
-        },
-      ])
+      // Handle streaming response
+      const contentType = res.headers.get("content-type") || ""
+      if (contentType.includes("text/event-stream")) {
+        const reader = res.body?.getReader()
+        if (!reader) throw new Error("No reader")
+
+        const decoder = new TextDecoder()
+        let accumulatedContent = ""
+
+        // Add empty assistant message
+        setMessages((prev) => [
+          ...prev,
+          { role: "assistant", content: "", timestamp: new Date() },
+        ])
+
+        while (true) {
+          const { done, value } = await reader.read()
+          if (done) break
+
+          const chunk = decoder.decode(value, { stream: true })
+          const lines = chunk.split("\n")
+
+          for (const line of lines) {
+            if (line.startsWith("data: ")) {
+              const data = line.slice(6)
+              if (data === "[DONE]") break
+              try {
+                const parsed = JSON.parse(data)
+                if (parsed.content) {
+                  accumulatedContent += parsed.content
+                  const currentContent = accumulatedContent
+                  setMessages((prev) => {
+                    const updated = [...prev]
+                    updated[updated.length - 1] = {
+                      ...updated[updated.length - 1],
+                      content: currentContent,
+                    }
+                    return updated
+                  })
+                }
+                if (parsed.error) {
+                  toast.error(parsed.error)
+                }
+              } catch {
+                // skip malformed JSON
+              }
+            }
+          }
+        }
+      } else {
+        // Fallback: non-streaming response
+        const data = await res.json()
+        setMessages((prev) => [
+          ...prev,
+          {
+            role: "assistant",
+            content: data.message,
+            timestamp: new Date(),
+          },
+        ])
+      }
     } catch {
       toast.error("Network error. Please try again.")
       setMessages((prev) => [
@@ -175,6 +303,19 @@ export default function ChatPage() {
         ) : (
           /* Message thread */
           <div className="mx-auto max-w-2xl px-4 py-6 space-y-6">
+            {/* Clear chat button */}
+            <div className="flex justify-end">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={handleClearChat}
+                className="text-xs text-slate-400 hover:text-slate-600 gap-1.5"
+              >
+                <Trash2 className="size-3" />
+                Clear chat
+              </Button>
+            </div>
+
             {messages.map((msg, i) => (
               <div key={i} className="flex gap-3">
                 {/* Avatar */}

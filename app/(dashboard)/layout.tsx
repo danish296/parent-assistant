@@ -4,6 +4,7 @@ import { useAuth } from "@/contexts/auth-context"
 import { useRouter, usePathname } from "next/navigation"
 import { useEffect } from "react"
 import { Navbar } from "@/components/navbar"
+import { SessionTimeoutGuard } from "@/components/session-timeout-guard"
 import { Loader2 } from "lucide-react"
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -43,6 +44,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       />
       <div className="relative z-10">
       <Navbar />
+      <SessionTimeoutGuard />
       <div className="h-[calc(100vh-4rem)] w-full px-4 sm:px-6 lg:px-10 py-6">
         <main className="h-full overflow-y-auto no-scrollbar">
           <div className="mx-auto w-full max-w-6xl">

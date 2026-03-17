@@ -1,8 +1,8 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { Button } from "@/components/ui/button"
-import { GraduationCap, Menu, X, LogOut, LayoutDashboard } from "lucide-react"
+import { GraduationCap, Menu, X, LogOut, LayoutDashboard, Bell } from "lucide-react"
 import Link from "next/link"
 import { useAuth } from "@/contexts/auth-context"
 
@@ -19,12 +19,34 @@ const dashboardNavItems = [
   { label: "Attendance", href: "/attendance" },
   { label: "Academics", href: "/academics" },
   { label: "Fees", href: "/fees" },
+  { label: "Insights", href: "/insights" },
+  { label: "Notifications", href: "/notifications" },
   { label: "Contacts", href: "/contacts" },
 ]
 
 export function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const { isAuthenticated, session, logout, isLoading } = useAuth()
+  const [unreadCount, setUnreadCount] = useState(0)
+
+  useEffect(() => {
+    if (!isAuthenticated) return
+    async function fetchUnread() {
+      try {
+        const res = await fetch("/api/student?section=notifications")
+        if (res.ok) {
+          const data = await res.json()
+          if (data.data) {
+            const unread = data.data.filter((n: { is_read: boolean }) => !n.is_read).length
+            setUnreadCount(unread)
+          }
+        }
+      } catch {
+        // silently fail
+      }
+    }
+    fetchUnread()
+  }, [isAuthenticated])
 
   const navItems = isAuthenticated ? dashboardNavItems : publicNavItems
 
@@ -54,7 +76,16 @@ export function Navbar() {
           {isLoading ? (
             <div className="h-9 w-24 animate-pulse rounded-md bg-muted" />
           ) : isAuthenticated ? (
-            <div className="flex items-center gap-2 rounded-full border border-slate-200/70 bg-white/90 px-2 py-1.5 shadow-[0_8px_24px_-16px_rgba(15,23,42,0.35)] backdrop-blur">
+            <div className="flex items-center gap-2">
+              <Link href="/notifications" className="relative rounded-full p-2 text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900">
+                <Bell className="size-5" />
+                {unreadCount > 0 && (
+                  <span className="absolute -right-0.5 -top-0.5 flex size-4 items-center justify-center rounded-full bg-red-500 text-[10px] font-bold text-white">
+                    {unreadCount > 9 ? "9+" : unreadCount}
+                  </span>
+                )}
+              </Link>
+              <div className="flex items-center gap-2 rounded-full border border-slate-200/70 bg-white/90 px-2 py-1.5 shadow-[0_8px_24px_-16px_rgba(15,23,42,0.35)] backdrop-blur">
               <span className="rounded-full bg-slate-900/90 px-3 py-1 text-xs font-semibold text-white">
                 {session?.parentName}
               </span>
@@ -62,6 +93,7 @@ export function Navbar() {
                 <LogOut className="size-4" />
                 Logout
               </Button>
+              </div>
             </div>
           ) : (
             <>

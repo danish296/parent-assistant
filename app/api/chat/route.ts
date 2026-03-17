@@ -188,7 +188,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { messages } = await request.json();
+    const { messages, stream: useStream } = await request.json();
 
     if (!messages || !Array.isArray(messages)) {
       return NextResponse.json(
@@ -199,18 +199,65 @@ export async function POST(request: NextRequest) {
 
     const studentContext = await getStudentContext(session.studentId);
 
+    const chatMessages = [
+      {
+        role: "system" as const,
+        content: SYSTEM_PROMPT + studentContext,
+      },
+      ...messages.map((m: { role: string; content: string }) => ({
+        role: m.role as "user" | "assistant",
+        content: m.content,
+      })),
+    ];
+
+    // Streaming response
+    if (useStream) {
+      const completion = await client.chat.completions.create({
+        model: "deepseek-chat",
+        messages: chatMessages,
+        max_tokens: 1024,
+        temperature: 0.7,
+        stream: true,
+      });
+
+      const encoder = new TextEncoder();
+
+      const readable = new ReadableStream({
+        async start(controller) {
+          try {
+            for await (const chunk of completion) {
+              const content = chunk.choices[0]?.delta?.content || "";
+              if (content) {
+                controller.enqueue(
+                  encoder.encode(`data: ${JSON.stringify({ content })}\n\n`)
+                );
+              }
+            }
+            controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+            controller.close();
+          } catch (error) {
+            const errMsg = error instanceof Error ? error.message : "Stream error";
+            controller.enqueue(
+              encoder.encode(`data: ${JSON.stringify({ error: errMsg })}\n\n`)
+            );
+            controller.close();
+          }
+        },
+      });
+
+      return new Response(readable, {
+        headers: {
+          "Content-Type": "text/event-stream",
+          "Cache-Control": "no-cache",
+          Connection: "keep-alive",
+        },
+      });
+    }
+
+    // Non-streaming fallback
     const completion = await client.chat.completions.create({
       model: "deepseek-chat",
-      messages: [
-        {
-          role: "system",
-          content: SYSTEM_PROMPT + studentContext,
-        },
-        ...messages.map((m: { role: string; content: string }) => ({
-          role: m.role as "user" | "assistant",
-          content: m.content,
-        })),
-      ],
+      messages: chatMessages,
       max_tokens: 1024,
       temperature: 0.7,
       stream: false,

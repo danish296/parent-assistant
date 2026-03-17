@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogD
 import { Badge } from "@/components/ui/badge";
 import { Plus, Pencil, Trash2, Loader2, Search, Users } from "lucide-react";
 import { useToast } from "@/components/ui/use-toast";
+import { AdminPagination, usePagination } from "@/components/admin-pagination";
 
 interface Student {
   id: number;
@@ -58,6 +59,7 @@ export default function StudentsPage() {
   const [editingStudent, setEditingStudent] = useState<Student | null>(null);
   const [deletingStudent, setDeletingStudent] = useState<Student | null>(null);
   const [form, setForm] = useState(emptyStudent);
+  const [currentPage, setCurrentPage] = useState(1);
 
   const fetchStudents = useCallback(async () => {
     setLoading(true);
@@ -155,6 +157,12 @@ export default function StudentsPage() {
       s.department.toLowerCase().includes(search.toLowerCase())
   );
 
+  const { totalItems, totalPages, pageSize, getPageItems } = usePagination(filtered, 10);
+  const paginatedItems = getPageItems(currentPage);
+
+  // Reset page when search changes
+  useEffect(() => { setCurrentPage(1); }, [search]);
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 rounded-2xl border border-slate-200/70 bg-white/80 p-6 shadow-sm backdrop-blur">
@@ -211,7 +219,7 @@ export default function StudentsPage() {
                     </TableCell>
                   </TableRow>
                 ) : (
-                  filtered.map((student) => (
+                  paginatedItems.map((student) => (
                     <TableRow key={student.id}>
                       <TableCell className="font-mono text-sm">{student.registration_number}</TableCell>
                       <TableCell className="font-medium">{student.name}</TableCell>
@@ -249,6 +257,13 @@ export default function StudentsPage() {
               </TableBody>
             </Table>
           </div>
+          <AdminPagination
+            currentPage={currentPage}
+            totalPages={totalPages}
+            totalItems={totalItems}
+            pageSize={pageSize}
+            onPageChange={setCurrentPage}
+          />
         </CardContent>
       </Card>
 

@@ -17,7 +17,8 @@ import {
   MessageSquare,
   GraduationCap,
   BookOpen,
-  Loader2
+  Loader2,
+  Lightbulb,
 } from "lucide-react"
 
 interface OverviewData {
@@ -266,6 +267,18 @@ export default function DashboardPage() {
                 <Button variant="outline" className="w-full h-auto py-4 flex-col gap-2">
                   <CreditCard className="size-5 text-orange-600" />
                   <span className="text-xs text-slate-600">Fees</span>
+                </Button>
+              </Link>
+              <Link href="/insights">
+                <Button variant="outline" className="w-full h-auto py-4 flex-col gap-2">
+                  <Lightbulb className="size-5 text-amber-600" />
+                  <span className="text-xs text-slate-600">Insights</span>
+                </Button>
+              </Link>
+              <Link href="/notifications">
+                <Button variant="outline" className="w-full h-auto py-4 flex-col gap-2">
+                  <Bell className="size-5 text-indigo-600" />
+                  <span className="text-xs text-slate-600">Notifications</span>
                 </Button>
               </Link>
             </div>

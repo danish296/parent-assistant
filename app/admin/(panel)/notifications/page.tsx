@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { Plus, Pencil, Trash2, Loader2, Search, Bell } from "lucide-react";
 import { useToast } from "@/components/ui/use-toast";
+import { AdminPagination, usePagination } from "@/components/admin-pagination";
 
 interface Notification {
   id: number;
@@ -48,6 +49,7 @@ export default function NotificationsPage() {
   const [editing, setEditing] = useState<Notification | null>(null);
   const [deleting, setDeleting] = useState<Notification | null>(null);
   const [form, setForm] = useState(emptyForm);
+  const [currentPage, setCurrentPage] = useState(1);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -118,6 +120,12 @@ export default function NotificationsPage() {
     n.students?.registration_number?.toLowerCase().includes(search.toLowerCase())
   );
 
+  const { totalItems, totalPages, pageSize, getPageItems } = usePagination(filtered, 10);
+  const paginatedItems = getPageItems(currentPage);
+
+  // Reset page when search changes
+  useEffect(() => { setCurrentPage(1); }, [search]);
+
   function typeBadgeVariant(type: string) {
     switch (type) {
       case "alert": return "destructive" as const;
@@ -159,7 +167,7 @@ export default function NotificationsPage() {
                   <TableRow><TableCell colSpan={6} className="text-center py-12"><Loader2 className="h-6 w-6 animate-spin mx-auto text-slate-400" /></TableCell></TableRow>
                 ) : filtered.length === 0 ? (
                   <TableRow><TableCell colSpan={6} className="text-center py-12 text-slate-400">No notifications found</TableCell></TableRow>
-                ) : filtered.map(n => (
+                ) : paginatedItems.map(n => (
                   <TableRow key={n.id}>
                     <TableCell>
                       <div>
@@ -184,6 +192,13 @@ export default function NotificationsPage() {
               </TableBody>
             </Table>
           </div>
+          <AdminPagination
+            currentPage={currentPage}
+            totalPages={totalPages}
+            totalItems={totalItems}
+            pageSize={pageSize}
+            onPageChange={setCurrentPage}
+          />
         </CardContent>
       </Card>
 

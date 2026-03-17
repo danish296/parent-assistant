@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Badge } from "@/components/ui/badge";
 import { Plus, Pencil, Trash2, Loader2, Search, GraduationCap } from "lucide-react";
 import { useToast } from "@/components/ui/use-toast";
+import { AdminPagination, usePagination } from "@/components/admin-pagination";
 
 interface SemesterResult {
   id: number;
@@ -46,6 +47,7 @@ export default function SemesterResultsPage() {
   const [editing, setEditing] = useState<SemesterResult | null>(null);
   const [deleting, setDeleting] = useState<SemesterResult | null>(null);
   const [form, setForm] = useState(emptyForm);
+  const [currentPage, setCurrentPage] = useState(1);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -108,6 +110,12 @@ export default function SemesterResultsPage() {
     String(r.year).includes(search)
   );
 
+  const { totalItems, totalPages, pageSize, getPageItems } = usePagination(filtered, 10);
+  const paginatedItems = getPageItems(currentPage);
+
+  // Reset page when search changes
+  useEffect(() => { setCurrentPage(1); }, [search]);
+
   function gpaColor(gpa: number) {
     const n = Number(gpa);
     if (n >= 9) return "default" as const;
@@ -149,7 +157,7 @@ export default function SemesterResultsPage() {
                   <TableRow><TableCell colSpan={7} className="text-center py-12"><Loader2 className="h-6 w-6 animate-spin mx-auto text-slate-400" /></TableCell></TableRow>
                 ) : filtered.length === 0 ? (
                   <TableRow><TableCell colSpan={7} className="text-center py-12 text-slate-400">No semester results found</TableCell></TableRow>
-                ) : filtered.map(r => (
+                ) : paginatedItems.map(r => (
                   <TableRow key={r.id}>
                     <TableCell>
                       <div>
@@ -173,6 +181,13 @@ export default function SemesterResultsPage() {
               </TableBody>
             </Table>
           </div>
+          <AdminPagination
+            currentPage={currentPage}
+            totalPages={totalPages}
+            totalItems={totalItems}
+            pageSize={pageSize}
+            onPageChange={setCurrentPage}
+          />
         </CardContent>
       </Card>
 

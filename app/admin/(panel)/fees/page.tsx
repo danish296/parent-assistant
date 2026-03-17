@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Badge } from "@/components/ui/badge";
 import { Plus, Pencil, Trash2, Loader2, Search, DollarSign } from "lucide-react";
 import { useToast } from "@/components/ui/use-toast";
+import { AdminPagination, usePagination } from "@/components/admin-pagination";
 
 interface Fee {
   id: number;
@@ -43,6 +44,7 @@ export default function FeesPage() {
   const [editing, setEditing] = useState<Fee | null>(null);
   const [deleting, setDeleting] = useState<Fee | null>(null);
   const [form, setForm] = useState(emptyForm);
+  const [currentPage, setCurrentPage] = useState(1);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -102,6 +104,12 @@ export default function FeesPage() {
     f.students?.registration_number?.toLowerCase().includes(search.toLowerCase())
   );
 
+  const { totalItems, totalPages, pageSize, getPageItems } = usePagination(filtered, 10);
+  const paginatedItems = getPageItems(currentPage);
+
+  // Reset page when search changes
+  useEffect(() => { setCurrentPage(1); }, [search]);
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 rounded-2xl border border-slate-200/70 bg-white/80 p-6 shadow-sm backdrop-blur">
@@ -136,7 +144,7 @@ export default function FeesPage() {
                   <TableRow><TableCell colSpan={8} className="text-center py-12"><Loader2 className="h-6 w-6 animate-spin mx-auto text-slate-400" /></TableCell></TableRow>
                 ) : filtered.length === 0 ? (
                   <TableRow><TableCell colSpan={8} className="text-center py-12 text-slate-400">No fee records found</TableCell></TableRow>
-                ) : filtered.map(f => (
+                ) : paginatedItems.map(f => (
                   <TableRow key={f.id}>
                     <TableCell className="text-sm">{f.students ? `${f.students.name}` : "-"}</TableCell>
                     <TableCell className="font-medium">{f.description}</TableCell>
@@ -160,6 +168,13 @@ export default function FeesPage() {
               </TableBody>
             </Table>
           </div>
+          <AdminPagination
+            currentPage={currentPage}
+            totalPages={totalPages}
+            totalItems={totalItems}
+            pageSize={pageSize}
+            onPageChange={setCurrentPage}
+          />
         </CardContent>
       </Card>
 

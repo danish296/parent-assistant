@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogD
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Plus, Pencil, Trash2, Loader2, Search, UserCircle } from "lucide-react";
 import { useToast } from "@/components/ui/use-toast";
+import { AdminPagination, usePagination } from "@/components/admin-pagination";
 
 interface Parent {
   id: number;
@@ -41,6 +42,7 @@ export default function ParentsPage() {
   const [editing, setEditing] = useState<Parent | null>(null);
   const [deleting, setDeleting] = useState<Parent | null>(null);
   const [form, setForm] = useState(emptyParent);
+  const [currentPage, setCurrentPage] = useState(1);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -110,6 +112,12 @@ export default function ParentsPage() {
     p.students?.registration_number?.toLowerCase().includes(search.toLowerCase())
   );
 
+  const { totalItems, totalPages, pageSize, getPageItems } = usePagination(filtered, 10);
+  const paginatedItems = getPageItems(currentPage);
+
+  // Reset page when search changes
+  useEffect(() => { setCurrentPage(1); }, [search]);
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 rounded-2xl border border-slate-200/70 bg-white/80 p-6 shadow-sm backdrop-blur">
@@ -149,7 +157,7 @@ export default function ParentsPage() {
                   <TableRow><TableCell colSpan={6} className="text-center py-12"><Loader2 className="h-6 w-6 animate-spin mx-auto text-slate-400" /></TableCell></TableRow>
                 ) : filtered.length === 0 ? (
                   <TableRow><TableCell colSpan={6} className="text-center py-12 text-slate-400">No parents found</TableCell></TableRow>
-                ) : filtered.map(p => (
+                ) : paginatedItems.map(p => (
                   <TableRow key={p.id}>
                     <TableCell className="font-medium">{p.name}</TableCell>
                     <TableCell className="font-mono text-sm">{p.phone}</TableCell>
@@ -169,6 +177,13 @@ export default function ParentsPage() {
               </TableBody>
             </Table>
           </div>
+          <AdminPagination
+            currentPage={currentPage}
+            totalPages={totalPages}
+            totalItems={totalItems}
+            pageSize={pageSize}
+            onPageChange={setCurrentPage}
+          />
         </CardContent>
       </Card>
 
