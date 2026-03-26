@@ -11,6 +11,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Badge } from "@/components/ui/badge";
 import { Plus, Pencil, Trash2, Loader2, Search, Award } from "lucide-react";
 import { useToast } from "@/components/ui/use-toast";
+import { CsvImportButton } from "@/components/csv-import-button";
+import { csvInteger, csvNullable, csvNumber } from "@/lib/csv";
 
 interface Scholarship {
   id: number;
@@ -22,6 +24,8 @@ interface Scholarship {
   valid_until: string | null;
   students?: { id: number; name: string; registration_number: string };
 }
+
+type ScholarshipInsert = Omit<Scholarship, "id" | "students">;
 
 const emptyForm = {
   student_id: 0,
@@ -103,6 +107,17 @@ export default function ScholarshipsPage() {
     finally { setSaving(false); }
   }
 
+  async function handleCsvImport(rows: ScholarshipInsert[]) {
+    const res = await fetch("/api/admin/scholarships", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(rows),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Failed to import scholarships");
+    await fetchData();
+  }
+
   const filtered = items.filter(s =>
     s.name.toLowerCase().includes(search.toLowerCase()) ||
     s.status.toLowerCase().includes(search.toLowerCase()) ||
@@ -119,7 +134,22 @@ export default function ScholarshipsPage() {
           </h1>
           <p className="text-sm text-slate-500 mt-1">Manage scholarship records</p>
         </div>
-        <Button onClick={openCreate} className="bg-slate-900 hover:bg-slate-800"><Plus className="h-4 w-4 mr-2" /> Add Scholarship</Button>
+        <div className="flex items-center gap-2">
+          <CsvImportButton
+            label="Import Scholarships CSV"
+            requiredHeaders={["student_id", "name", "amount"]}
+            mapRow={(row) => ({
+              student_id: csvInteger(row.student_id ?? "", 0),
+              name: row.name ?? "",
+              amount: csvNumber(row.amount ?? "", 0),
+              status: row.status || "Active",
+              awarded_date: csvNullable(row.awarded_date ?? ""),
+              valid_until: csvNullable(row.valid_until ?? ""),
+            })}
+            onImport={handleCsvImport}
+          />
+          <Button onClick={openCreate} className="bg-slate-900 hover:bg-slate-800"><Plus className="h-4 w-4 mr-2" /> Add Scholarship</Button>
+        </div>
       </div>
 
       <Card>

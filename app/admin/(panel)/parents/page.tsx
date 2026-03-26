@@ -11,6 +11,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Plus, Pencil, Trash2, Loader2, Search, UserCircle } from "lucide-react";
 import { useToast } from "@/components/ui/use-toast";
 import { AdminPagination, usePagination } from "@/components/admin-pagination";
+import { CsvImportButton } from "@/components/csv-import-button";
+import { csvInteger, csvNullable } from "@/lib/csv";
 
 interface Parent {
   id: number;
@@ -21,6 +23,8 @@ interface Parent {
   relationship: string;
   students?: { id: number; name: string; registration_number: string };
 }
+
+type ParentInsert = Omit<Parent, "id" | "students">;
 
 interface StudentOption {
   id: number;
@@ -105,6 +109,17 @@ export default function ParentsPage() {
     } finally { setSaving(false); }
   }
 
+  async function handleCsvImport(rows: ParentInsert[]) {
+    const res = await fetch("/api/admin/parents", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(rows),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Failed to import parents");
+    await fetchData();
+  }
+
   const filtered = parents.filter(p =>
     p.name.toLowerCase().includes(search.toLowerCase()) ||
     p.phone.includes(search) ||
@@ -127,9 +142,23 @@ export default function ParentsPage() {
           </h1>
           <p className="text-sm text-slate-500 mt-1">Manage parent records</p>
         </div>
-        <Button onClick={openCreate} className="bg-slate-900 hover:bg-slate-800">
-          <Plus className="h-4 w-4 mr-2" /> Add Parent
-        </Button>
+        <div className="flex items-center gap-2">
+          <CsvImportButton
+            label="Import Parents CSV"
+            requiredHeaders={["student_id", "name", "phone", "relationship"]}
+            mapRow={(row) => ({
+              student_id: csvInteger(row.student_id ?? "", 0),
+              name: row.name ?? "",
+              phone: row.phone ?? "",
+              email: csvNullable(row.email ?? ""),
+              relationship: row.relationship || "Parent",
+            })}
+            onImport={handleCsvImport}
+          />
+          <Button onClick={openCreate} className="bg-slate-900 hover:bg-slate-800">
+            <Plus className="h-4 w-4 mr-2" /> Add Parent
+          </Button>
+        </div>
       </div>
 
       <Card>

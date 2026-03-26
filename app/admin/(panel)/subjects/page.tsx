@@ -13,6 +13,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Plus, Pencil, Trash2, Loader2, Search, BookOpen } from "lucide-react";
 import { useToast } from "@/components/ui/use-toast";
 import { AdminPagination, usePagination } from "@/components/admin-pagination";
+import { CsvImportButton } from "@/components/csv-import-button";
+import { csvBoolean, csvInteger, csvNullable, csvNumber } from "@/lib/csv";
 
 interface Subject {
   id: number;
@@ -32,6 +34,8 @@ interface Subject {
   attended_classes: number;
   students?: { id: number; name: string; registration_number: string };
 }
+
+type SubjectInsert = Omit<Subject, "id" | "students">;
 
 const emptyForm = {
   student_id: 0, code: "", name: "", semester: 1, credits: 3, grade: "", marks: "",
@@ -111,6 +115,17 @@ export default function SubjectsPage() {
     finally { setSaving(false); }
   }
 
+  async function handleCsvImport(rows: SubjectInsert[]) {
+    const res = await fetch("/api/admin/subjects", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(rows),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Failed to import subjects");
+    await fetchData();
+  }
+
   const filtered = items.filter(s =>
     s.code.toLowerCase().includes(search.toLowerCase()) ||
     s.name.toLowerCase().includes(search.toLowerCase()) ||
@@ -132,7 +147,30 @@ export default function SubjectsPage() {
           </h1>
           <p className="text-sm text-slate-500 mt-1">Manage subject records</p>
         </div>
-        <Button onClick={openCreate} className="bg-slate-900 hover:bg-slate-800"><Plus className="h-4 w-4 mr-2" /> Add Subject</Button>
+        <div className="flex items-center gap-2">
+          <CsvImportButton
+            label="Import Subjects CSV"
+            requiredHeaders={["student_id", "code", "name", "semester"]}
+            mapRow={(row) => ({
+              student_id: csvInteger(row.student_id ?? "", 0),
+              code: (row.code ?? "").toUpperCase(),
+              name: row.name ?? "",
+              semester: csvInteger(row.semester ?? "", 1),
+              credits: csvInteger(row.credits ?? "", 3),
+              grade: csvNullable(row.grade ?? ""),
+              marks: row.marks?.trim() ? csvInteger(row.marks, 0) : null,
+              max_marks: csvInteger(row.max_marks ?? "", 100),
+              status: row.status || "In Progress",
+              is_backlog: csvBoolean(row.is_backlog ?? ""),
+              is_repeated: csvBoolean(row.is_repeated ?? ""),
+              attendance_percentage: csvNumber(row.attendance_percentage ?? "", 0),
+              total_classes: csvInteger(row.total_classes ?? "", 0),
+              attended_classes: csvInteger(row.attended_classes ?? "", 0),
+            })}
+            onImport={handleCsvImport}
+          />
+          <Button onClick={openCreate} className="bg-slate-900 hover:bg-slate-800"><Plus className="h-4 w-4 mr-2" /> Add Subject</Button>
+        </div>
       </div>
 
       <Card>

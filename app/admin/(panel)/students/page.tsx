@@ -11,6 +11,8 @@ import { Badge } from "@/components/ui/badge";
 import { Plus, Pencil, Trash2, Loader2, Search, Users } from "lucide-react";
 import { useToast } from "@/components/ui/use-toast";
 import { AdminPagination, usePagination } from "@/components/admin-pagination";
+import { CsvImportButton } from "@/components/csv-import-button";
+import { csvInteger, csvNumber, csvNullable } from "@/lib/csv";
 
 interface Student {
   id: number;
@@ -30,6 +32,8 @@ interface Student {
   class_advisor_phone: string | null;
   parents?: { id: number; name: string; phone: string; relationship: string }[];
 }
+
+type StudentInsert = Omit<Student, "id" | "parents">;
 
 const emptyStudent = {
   registration_number: "",
@@ -150,6 +154,17 @@ export default function StudentsPage() {
     }
   }
 
+  async function handleCsvImport(rows: StudentInsert[]) {
+    const res = await fetch("/api/admin/students", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(rows),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Failed to import students");
+    await fetchStudents();
+  }
+
   const filtered = students.filter(
     (s) =>
       s.name.toLowerCase().includes(search.toLowerCase()) ||
@@ -173,9 +188,39 @@ export default function StudentsPage() {
           </h1>
           <p className="text-sm text-slate-500 mt-1">Manage student records</p>
         </div>
-        <Button onClick={openCreate} className="bg-slate-900 hover:bg-slate-800">
-          <Plus className="h-4 w-4 mr-2" /> Add Student
-        </Button>
+        <div className="flex items-center gap-2">
+          <CsvImportButton
+            label="Import Students CSV"
+            requiredHeaders={[
+              "registration_number",
+              "name",
+              "department",
+              "program",
+              "semester",
+              "year_of_admission",
+            ]}
+            mapRow={(row) => ({
+              registration_number: row.registration_number?.toUpperCase() ?? "",
+              name: row.name ?? "",
+              email: csvNullable(row.email ?? ""),
+              department: row.department ?? "",
+              program: row.program ?? "",
+              semester: csvInteger(row.semester ?? "", 1),
+              year_of_admission: csvInteger(row.year_of_admission ?? "", new Date().getFullYear()),
+              current_cgpa: csvNumber(row.current_cgpa ?? "", 0),
+              total_credits_earned: csvInteger(row.total_credits_earned ?? "", 0),
+              total_credits_required: csvInteger(row.total_credits_required ?? "", 160),
+              course_completion_percentage: csvNumber(row.course_completion_percentage ?? "", 0),
+              class_advisor: csvNullable(row.class_advisor ?? ""),
+              class_advisor_email: csvNullable(row.class_advisor_email ?? ""),
+              class_advisor_phone: csvNullable(row.class_advisor_phone ?? ""),
+            })}
+            onImport={handleCsvImport}
+          />
+          <Button onClick={openCreate} className="bg-slate-900 hover:bg-slate-800">
+            <Plus className="h-4 w-4 mr-2" /> Add Student
+          </Button>
+        </div>
       </div>
 
       <Card>

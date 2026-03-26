@@ -12,6 +12,8 @@ import { Badge } from "@/components/ui/badge";
 import { Plus, Pencil, Trash2, Loader2, Search, DollarSign } from "lucide-react";
 import { useToast } from "@/components/ui/use-toast";
 import { AdminPagination, usePagination } from "@/components/admin-pagination";
+import { CsvImportButton } from "@/components/csv-import-button";
+import { csvInteger, csvNullable, csvNumber } from "@/lib/csv";
 
 interface Fee {
   id: number;
@@ -26,6 +28,8 @@ interface Fee {
   transaction_id: string | null;
   students?: { id: number; name: string; registration_number: string };
 }
+
+type FeeInsert = Omit<Fee, "id" | "students">;
 
 const emptyForm = {
   student_id: 0, semester: 1, description: "", amount: 0, paid_amount: 0,
@@ -98,6 +102,17 @@ export default function FeesPage() {
     finally { setSaving(false); }
   }
 
+  async function handleCsvImport(rows: FeeInsert[]) {
+    const res = await fetch("/api/admin/fees", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(rows),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Failed to import fees");
+    await fetchData();
+  }
+
   const filtered = items.filter(f =>
     f.description.toLowerCase().includes(search.toLowerCase()) ||
     f.students?.name?.toLowerCase().includes(search.toLowerCase()) ||
@@ -119,7 +134,25 @@ export default function FeesPage() {
           </h1>
           <p className="text-sm text-slate-500 mt-1">Manage fee records</p>
         </div>
-        <Button onClick={openCreate} className="bg-slate-900 hover:bg-slate-800"><Plus className="h-4 w-4 mr-2" /> Add Fee</Button>
+        <div className="flex items-center gap-2">
+          <CsvImportButton
+            label="Import Fees CSV"
+            requiredHeaders={["student_id", "semester", "description", "amount"]}
+            mapRow={(row) => ({
+              student_id: csvInteger(row.student_id ?? "", 0),
+              semester: csvInteger(row.semester ?? "", 1),
+              description: row.description ?? "",
+              amount: csvNumber(row.amount ?? "", 0),
+              paid_amount: csvNumber(row.paid_amount ?? "", 0),
+              due_date: csvNullable(row.due_date ?? ""),
+              paid_date: csvNullable(row.paid_date ?? ""),
+              status: row.status || "Pending",
+              transaction_id: csvNullable(row.transaction_id ?? ""),
+            })}
+            onImport={handleCsvImport}
+          />
+          <Button onClick={openCreate} className="bg-slate-900 hover:bg-slate-800"><Plus className="h-4 w-4 mr-2" /> Add Fee</Button>
+        </div>
       </div>
 
       <Card>

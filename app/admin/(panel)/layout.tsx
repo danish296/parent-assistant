@@ -15,6 +15,8 @@ import {
   Award,
   BarChart3,
   Contact,
+  CalendarDays,
+  ClipboardCheck,
   LogOut,
   Menu,
   X,
@@ -36,11 +38,13 @@ const sidebarLinks = [
   { href: "/admin/students", label: "Students", icon: Users },
   { href: "/admin/parents", label: "Parents", icon: UserCircle },
   { href: "/admin/subjects", label: "Subjects", icon: BookOpen },
+  { href: "/admin/attendance", label: "Attendance", icon: ClipboardCheck },
   { href: "/admin/fees", label: "Fees", icon: DollarSign },
   { href: "/admin/faculty", label: "Faculty", icon: Contact },
   { href: "/admin/notifications", label: "Notifications", icon: Bell },
   { href: "/admin/semester-results", label: "Semester Results", icon: BarChart3 },
   { href: "/admin/scholarships", label: "Scholarships", icon: Award },
+  { href: "/admin/academic-calendar", label: "Academic Calendar", icon: CalendarDays },
 ];
 
 export default function AdminPanelLayout({ children }: { children: React.ReactNode }) {

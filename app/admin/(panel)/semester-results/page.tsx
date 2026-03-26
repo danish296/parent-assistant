@@ -12,6 +12,16 @@ import { Badge } from "@/components/ui/badge";
 import { Plus, Pencil, Trash2, Loader2, Search, GraduationCap } from "lucide-react";
 import { useToast } from "@/components/ui/use-toast";
 import { AdminPagination, usePagination } from "@/components/admin-pagination";
+import { CsvImportButton } from "@/components/csv-import-button";
+import { csvInteger, csvNumber } from "@/lib/csv";
+
+interface SubjectMark {
+  subject_code: string;
+  subject_name: string;
+  max_marks: number;
+  obtained_marks: number;
+  grade: string;
+}
 
 interface SemesterResult {
   id: number;
@@ -22,8 +32,13 @@ interface SemesterResult {
   total_credits: number;
   earned_credits: number;
   year: number;
+  subject_wise_marks?: SubjectMark[];
+  result_status?: string;
+  remarks?: string | null;
   students?: { id: number; name: string; registration_number: string };
 }
+
+type SemesterResultInsert = Omit<SemesterResult, "id" | "students">;
 
 const emptyForm = {
   student_id: 0,
@@ -33,6 +48,9 @@ const emptyForm = {
   total_credits: 0,
   earned_credits: 0,
   year: new Date().getFullYear(),
+  result_status: "Published",
+  remarks: "",
+  subject_wise_marks: [] as SubjectMark[],
 };
 
 export default function SemesterResultsPage() {
@@ -74,6 +92,9 @@ export default function SemesterResultsPage() {
       total_credits: item.total_credits,
       earned_credits: item.earned_credits,
       year: item.year,
+      result_status: item.result_status || "Published",
+      remarks: item.remarks || "",
+      subject_wise_marks: item.subject_wise_marks || [],
     });
     setDialogOpen(true);
   }
@@ -101,6 +122,17 @@ export default function SemesterResultsPage() {
       toast({ title: "Result deleted" }); setDeleteOpen(false); setDeleting(null); fetchData();
     } catch (err: unknown) { toast({ title: "Error", description: err instanceof Error ? err.message : "Failed to delete", variant: "destructive" }); }
     finally { setSaving(false); }
+  }
+
+  async function handleCsvImport(rows: SemesterResultInsert[]) {
+    const res = await fetch("/api/admin/semester-results", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(rows),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Failed to import semester results");
+    await fetchData();
   }
 
   const filtered = items.filter(r =>
@@ -133,7 +165,26 @@ export default function SemesterResultsPage() {
           </h1>
           <p className="text-sm text-slate-500 mt-1">Manage semester-wise academic results</p>
         </div>
-        <Button onClick={openCreate} className="bg-slate-900 hover:bg-slate-800"><Plus className="h-4 w-4 mr-2" /> Add Result</Button>
+        <div className="flex items-center gap-2">
+          <CsvImportButton
+            label="Import Results CSV"
+            requiredHeaders={["student_id", "semester", "sgpa", "cgpa", "total_credits", "earned_credits", "year"]}
+            mapRow={(row) => ({
+              student_id: csvInteger(row.student_id ?? "", 0),
+              semester: csvInteger(row.semester ?? "", 1),
+              sgpa: csvNumber(row.sgpa ?? "", 0),
+              cgpa: csvNumber(row.cgpa ?? "", 0),
+              total_credits: csvInteger(row.total_credits ?? "", 0),
+              earned_credits: csvInteger(row.earned_credits ?? "", 0),
+              year: csvInteger(row.year ?? "", new Date().getFullYear()),
+              result_status: row.result_status || "Published",
+              remarks: row.remarks || null,
+              subject_wise_marks: row.subject_wise_marks ? JSON.parse(row.subject_wise_marks) : [],
+            })}
+            onImport={handleCsvImport}
+          />
+          <Button onClick={openCreate} className="bg-slate-900 hover:bg-slate-800"><Plus className="h-4 w-4 mr-2" /> Add Result</Button>
+        </div>
       </div>
 
       <Card>
@@ -149,14 +200,16 @@ export default function SemesterResultsPage() {
                   <TableHead>SGPA</TableHead>
                   <TableHead>CGPA</TableHead>
                   <TableHead>Credits</TableHead>
+                  <TableHead>Subjects</TableHead>
+                  <TableHead>Status</TableHead>
                   <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {loading ? (
-                  <TableRow><TableCell colSpan={7} className="text-center py-12"><Loader2 className="h-6 w-6 animate-spin mx-auto text-slate-400" /></TableCell></TableRow>
+                  <TableRow><TableCell colSpan={9} className="text-center py-12"><Loader2 className="h-6 w-6 animate-spin mx-auto text-slate-400" /></TableCell></TableRow>
                 ) : filtered.length === 0 ? (
-                  <TableRow><TableCell colSpan={7} className="text-center py-12 text-slate-400">No semester results found</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={9} className="text-center py-12 text-slate-400">No semester results found</TableCell></TableRow>
                 ) : paginatedItems.map(r => (
                   <TableRow key={r.id}>
                     <TableCell>
@@ -170,6 +223,10 @@ export default function SemesterResultsPage() {
                     <TableCell><Badge variant={gpaColor(r.sgpa)}>{Number(r.sgpa).toFixed(2)}</Badge></TableCell>
                     <TableCell><Badge variant={gpaColor(r.cgpa)}>{Number(r.cgpa).toFixed(2)}</Badge></TableCell>
                     <TableCell className="text-sm">{r.earned_credits}/{r.total_credits}</TableCell>
+                    <TableCell className="text-sm">{r.subject_wise_marks?.length || 0}</TableCell>
+                    <TableCell>
+                      <Badge variant={r.result_status === "Published" ? "default" : "secondary"}>{r.result_status || "Published"}</Badge>
+                    </TableCell>
                     <TableCell className="text-right">
                       <div className="flex items-center justify-end gap-1">
                         <Button variant="ghost" size="icon" onClick={() => openEdit(r)}><Pencil className="h-4 w-4" /></Button>
@@ -208,6 +265,124 @@ export default function SemesterResultsPage() {
             <div className="space-y-2"><Label>Total Credits *</Label><Input type="number" min={0} value={form.total_credits} onChange={(e) => setForm({ ...form, total_credits: parseInt(e.target.value) || 0 })} /></div>
             <div className="space-y-2"><Label>Earned Credits *</Label><Input type="number" min={0} value={form.earned_credits} onChange={(e) => setForm({ ...form, earned_credits: parseInt(e.target.value) || 0 })} /></div>
             <div className="space-y-2"><Label>Year *</Label><Input type="number" min={2020} max={2030} value={form.year} onChange={(e) => setForm({ ...form, year: parseInt(e.target.value) || new Date().getFullYear() })} /></div>
+            <div className="space-y-2">
+              <Label>Status *</Label>
+              <Select value={form.result_status} onValueChange={(v) => setForm({ ...form, result_status: v })}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="Published">Published</SelectItem>
+                  <SelectItem value="Draft">Draft</SelectItem>
+                  <SelectItem value="Withheld">Withheld</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2 md:col-span-2">
+              <Label>Remarks</Label>
+              <Input value={form.remarks} onChange={(e) => setForm({ ...form, remarks: e.target.value })} placeholder="Optional notes" />
+            </div>
+            <div className="md:col-span-2 space-y-3 rounded-lg border border-slate-200 p-4">
+              <div className="flex items-center justify-between">
+                <Label>Subject-wise Marks</Label>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setForm({
+                    ...form,
+                    subject_wise_marks: [
+                      ...form.subject_wise_marks,
+                      { subject_code: "", subject_name: "", max_marks: 100, obtained_marks: 0, grade: "" },
+                    ],
+                  })}
+                >
+                  <Plus className="h-4 w-4 mr-1" /> Add Subject Mark
+                </Button>
+              </div>
+              {form.subject_wise_marks.length === 0 ? (
+                <p className="text-xs text-slate-500">No subject marks added yet.</p>
+              ) : (
+                <div className="space-y-2">
+                  {form.subject_wise_marks.map((mark, index) => (
+                    <div key={index} className="grid grid-cols-1 md:grid-cols-12 gap-2 items-end rounded-md border border-slate-200 p-2">
+                      <div className="md:col-span-2">
+                        <Label className="text-xs">Code</Label>
+                        <Input
+                          value={mark.subject_code}
+                          onChange={(e) => {
+                            const next = [...form.subject_wise_marks];
+                            next[index] = { ...mark, subject_code: e.target.value.toUpperCase() };
+                            setForm({ ...form, subject_wise_marks: next });
+                          }}
+                          placeholder="CS601"
+                        />
+                      </div>
+                      <div className="md:col-span-4">
+                        <Label className="text-xs">Subject</Label>
+                        <Input
+                          value={mark.subject_name}
+                          onChange={(e) => {
+                            const next = [...form.subject_wise_marks];
+                            next[index] = { ...mark, subject_name: e.target.value };
+                            setForm({ ...form, subject_wise_marks: next });
+                          }}
+                          placeholder="Machine Learning"
+                        />
+                      </div>
+                      <div className="md:col-span-2">
+                        <Label className="text-xs">Max</Label>
+                        <Input
+                          type="number"
+                          value={mark.max_marks}
+                          onChange={(e) => {
+                            const next = [...form.subject_wise_marks];
+                            next[index] = { ...mark, max_marks: parseInt(e.target.value) || 100 };
+                            setForm({ ...form, subject_wise_marks: next });
+                          }}
+                        />
+                      </div>
+                      <div className="md:col-span-2">
+                        <Label className="text-xs">Obtained</Label>
+                        <Input
+                          type="number"
+                          value={mark.obtained_marks}
+                          onChange={(e) => {
+                            const next = [...form.subject_wise_marks];
+                            next[index] = { ...mark, obtained_marks: parseInt(e.target.value) || 0 };
+                            setForm({ ...form, subject_wise_marks: next });
+                          }}
+                        />
+                      </div>
+                      <div className="md:col-span-1">
+                        <Label className="text-xs">Grade</Label>
+                        <Input
+                          value={mark.grade}
+                          onChange={(e) => {
+                            const next = [...form.subject_wise_marks];
+                            next[index] = { ...mark, grade: e.target.value.toUpperCase() };
+                            setForm({ ...form, subject_wise_marks: next });
+                          }}
+                          placeholder="A+"
+                        />
+                      </div>
+                      <div className="md:col-span-1">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => {
+                            const next = form.subject_wise_marks.filter((_, i) => i !== index);
+                            setForm({ ...form, subject_wise_marks: next });
+                          }}
+                          className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button>

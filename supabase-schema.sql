@@ -61,8 +61,15 @@ CREATE TABLE IF NOT EXISTS semester_results (
   cgpa NUMERIC(4,2) NOT NULL,
   total_credits INTEGER NOT NULL,
   earned_credits INTEGER NOT NULL,
-  year INTEGER NOT NULL
+  year INTEGER NOT NULL,
+  subject_wise_marks JSONB NOT NULL DEFAULT '[]'::jsonb,
+  result_status TEXT NOT NULL DEFAULT 'Published',
+  remarks TEXT
 );
+
+ALTER TABLE semester_results ADD COLUMN IF NOT EXISTS subject_wise_marks JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE semester_results ADD COLUMN IF NOT EXISTS result_status TEXT NOT NULL DEFAULT 'Published';
+ALTER TABLE semester_results ADD COLUMN IF NOT EXISTS remarks TEXT;
 
 -- 5. FEES TABLE
 CREATE TABLE IF NOT EXISTS fees (
@@ -101,7 +108,17 @@ CREATE TABLE IF NOT EXISTS notifications (
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- 8. FACULTY TABLE
+-- 8. ACADEMIC CALENDAR TABLE
+CREATE TABLE IF NOT EXISTS academic_calendar (
+  id BIGSERIAL PRIMARY KEY,
+  title TEXT NOT NULL,
+  event_date DATE NOT NULL,
+  category TEXT NOT NULL DEFAULT 'general',
+  description TEXT,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- 9. FACULTY TABLE
 CREATE TABLE IF NOT EXISTS faculty (
   id BIGSERIAL PRIMARY KEY,
   name TEXT NOT NULL,
@@ -142,6 +159,8 @@ CREATE INDEX IF NOT EXISTS idx_parents_phone ON parents(phone);
 CREATE INDEX IF NOT EXISTS idx_subjects_student ON subjects(student_id);
 CREATE INDEX IF NOT EXISTS idx_semester_results_student ON semester_results(student_id);
 CREATE INDEX IF NOT EXISTS idx_fees_student ON fees(student_id);
+CREATE INDEX IF NOT EXISTS idx_scholarships_student ON scholarships(student_id);
+CREATE INDEX IF NOT EXISTS idx_academic_calendar_date ON academic_calendar(event_date);
 CREATE INDEX IF NOT EXISTS idx_notifications_student ON notifications(student_id);
 CREATE INDEX IF NOT EXISTS idx_otp_phone ON otp_sessions(phone);
 
@@ -157,30 +176,56 @@ ALTER TABLE subjects ENABLE ROW LEVEL SECURITY;
 ALTER TABLE semester_results ENABLE ROW LEVEL SECURITY;
 ALTER TABLE fees ENABLE ROW LEVEL SECURITY;
 ALTER TABLE scholarships ENABLE ROW LEVEL SECURITY;
+ALTER TABLE academic_calendar ENABLE ROW LEVEL SECURITY;
 ALTER TABLE notifications ENABLE ROW LEVEL SECURITY;
 ALTER TABLE faculty ENABLE ROW LEVEL SECURITY;
 ALTER TABLE otp_sessions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE admin_profiles ENABLE ROW LEVEL SECURITY;
 
 -- Allow authenticated users (admins) full access
+DROP POLICY IF EXISTS "Admins full access on students" ON students;
+DROP POLICY IF EXISTS "Admins full access on parents" ON parents;
+DROP POLICY IF EXISTS "Admins full access on subjects" ON subjects;
+DROP POLICY IF EXISTS "Admins full access on semester_results" ON semester_results;
+DROP POLICY IF EXISTS "Admins full access on fees" ON fees;
+DROP POLICY IF EXISTS "Admins full access on scholarships" ON scholarships;
+DROP POLICY IF EXISTS "Admins full access on academic_calendar" ON academic_calendar;
+DROP POLICY IF EXISTS "Admins full access on notifications" ON notifications;
+DROP POLICY IF EXISTS "Admins full access on faculty" ON faculty;
+DROP POLICY IF EXISTS "Admins full access on otp_sessions" ON otp_sessions;
+DROP POLICY IF EXISTS "Admins read own profile" ON admin_profiles;
+
 CREATE POLICY "Admins full access on students" ON students FOR ALL TO authenticated USING (true) WITH CHECK (true);
 CREATE POLICY "Admins full access on parents" ON parents FOR ALL TO authenticated USING (true) WITH CHECK (true);
 CREATE POLICY "Admins full access on subjects" ON subjects FOR ALL TO authenticated USING (true) WITH CHECK (true);
 CREATE POLICY "Admins full access on semester_results" ON semester_results FOR ALL TO authenticated USING (true) WITH CHECK (true);
 CREATE POLICY "Admins full access on fees" ON fees FOR ALL TO authenticated USING (true) WITH CHECK (true);
 CREATE POLICY "Admins full access on scholarships" ON scholarships FOR ALL TO authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "Admins full access on academic_calendar" ON academic_calendar FOR ALL TO authenticated USING (true) WITH CHECK (true);
 CREATE POLICY "Admins full access on notifications" ON notifications FOR ALL TO authenticated USING (true) WITH CHECK (true);
 CREATE POLICY "Admins full access on faculty" ON faculty FOR ALL TO authenticated USING (true) WITH CHECK (true);
 CREATE POLICY "Admins full access on otp_sessions" ON otp_sessions FOR ALL TO authenticated USING (true) WITH CHECK (true);
 CREATE POLICY "Admins read own profile" ON admin_profiles FOR ALL TO authenticated USING (auth.uid() = id) WITH CHECK (auth.uid() = id);
 
 -- Allow anon key to read (for parent-facing API which uses service role or anon with specific queries)
+DROP POLICY IF EXISTS "Anon read students" ON students;
+DROP POLICY IF EXISTS "Anon read parents" ON parents;
+DROP POLICY IF EXISTS "Anon read subjects" ON subjects;
+DROP POLICY IF EXISTS "Anon read semester_results" ON semester_results;
+DROP POLICY IF EXISTS "Anon read fees" ON fees;
+DROP POLICY IF EXISTS "Anon read scholarships" ON scholarships;
+DROP POLICY IF EXISTS "Anon read academic_calendar" ON academic_calendar;
+DROP POLICY IF EXISTS "Anon read notifications" ON notifications;
+DROP POLICY IF EXISTS "Anon read faculty" ON faculty;
+DROP POLICY IF EXISTS "Anon manage otp" ON otp_sessions;
+
 CREATE POLICY "Anon read students" ON students FOR SELECT TO anon USING (true);
 CREATE POLICY "Anon read parents" ON parents FOR SELECT TO anon USING (true);
 CREATE POLICY "Anon read subjects" ON subjects FOR SELECT TO anon USING (true);
 CREATE POLICY "Anon read semester_results" ON semester_results FOR SELECT TO anon USING (true);
 CREATE POLICY "Anon read fees" ON fees FOR SELECT TO anon USING (true);
 CREATE POLICY "Anon read scholarships" ON scholarships FOR SELECT TO anon USING (true);
+CREATE POLICY "Anon read academic_calendar" ON academic_calendar FOR SELECT TO anon USING (true);
 CREATE POLICY "Anon read notifications" ON notifications FOR SELECT TO anon USING (true);
 CREATE POLICY "Anon read faculty" ON faculty FOR SELECT TO anon USING (true);
 CREATE POLICY "Anon manage otp" ON otp_sessions FOR ALL TO anon USING (true) WITH CHECK (true);
@@ -188,6 +233,16 @@ CREATE POLICY "Anon manage otp" ON otp_sessions FOR ALL TO anon USING (true) WIT
 -- ============================================================
 -- SEED DATA (Optional - run after creating tables)
 -- ============================================================
+
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM students
+    WHERE registration_number IN ('2022CSE001', '2023ECE015')
+  ) THEN
+    RAISE NOTICE 'Seed data already exists. Skipping seed inserts.';
+  ELSE
 
 -- Faculty
 INSERT INTO faculty (name, designation, department, email, phone, office, specialization) VALUES
@@ -325,3 +380,6 @@ INSERT INTO notifications (student_id, title, message, type, date) VALUES
 INSERT INTO notifications (student_id, title, message, type, date) VALUES
 (NULL, 'University Sports Day', 'Annual sports day celebrations on April 20, 2025. All regular classes suspended.', 'general', '2025-03-22'),
 (NULL, 'Semester End Examination', 'End semester examinations scheduled from April 28 to May 15, 2025.', 'exam', '2025-03-18');
+
+  END IF;
+END $$;

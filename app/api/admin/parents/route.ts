@@ -26,10 +26,11 @@ export async function POST(request: NextRequest) {
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
     const body = await request.json();
-    const { data, error } = await supabase.from("parents").insert(body).select().single();
+    const isBatch = Array.isArray(body);
+    const { data, error } = await supabase.from("parents").insert(body).select();
 
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });
-    return NextResponse.json({ data }, { status: 201 });
+    return NextResponse.json({ data: isBatch ? data : data?.[0] ?? null }, { status: 201 });
   } catch {
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
